@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Automático de Análisis Forense</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; background-color: #f4f4f4; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h1 { color: #2c3e50; text-align: center; }
+        .upload-form { margin: 20px 0; }
+        .btn { background: #3498db; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; }
+        .btn:hover { background: #2980b9; }
+        .progress { display: none; margin: 20px 0; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .processing { background: #f39c12; color: white; }
+        .completed { background: #27ae60; color: white; }
+        .error { background: #e74c3c; color: white; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Sistema Automático para Análisis Forense</h1>
+        <p>Carga la imagen de disco para iniciar el análisis con Autopsy.</p>
+        
+        <form id="uploadForm" class="upload-form">
+            <input type="file" id="fileInput" name="file" accept=".img,.dd,.001,.raw,.E01">
+            <button type="submit" class="btn">Iniciar Análisis</button>
+        </form>
+        
+        <div id="progress" class="progress">
+            <div class="status processing" id="statusMessage">
+                Enviando imagen e iniciando análisis. Espere, por favor...
+            </div>
+            <progress id="progressBar" value="0" max="100"></progress>
+        </div>
+        
+        <div id="results" style="display: none;">
+            <div class="status completed">Análisis completado</div>
+            <a id="downloadLink" href="#" class="btn">Descargar Reporte PDF</a>
+        </div>
+
+        <div id="error" class="error" style="display: none;">
+            Error de conexión o del servidor.
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const fileInput = document.getElementById('fileInput');
+            const progress = document.getElementById('progress');
+            const statusMessage = document.getElementById('statusMessage');
+            const results = document.getElementById('results');
+            const errorDiv = document.getElementById('error');
+            
+            if (!fileInput.files[0]) {
+                alert('Por favor seleccione una imagen de disco');
+                return;
+            }
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            
+            // Mostrar progreso
+            progress.style.display = 'block';
+            results.style.display = 'none';
+            errorDiv.style.display = 'none';
+            
+            try {
+                // ✅ URL CORREGIDA - usa /upload en lugar de /analizar_imagen
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    statusMessage.textContent = 'Análisis en progreso. Esto puede tardar varias horas...';
+                    
+                    // Verificar estado periódicamente
+                    const checkStatus = async (caseId) => {
+                        try {
+                            const statusResponse = await fetch(`/status/${caseId}`);
+                            const statusData = await statusResponse.json();
+                            
+                            if (statusData.status === 'completed') {
+                                statusMessage.textContent = 'Análisis completado';
+                                results.style.display = 'block';
+                                document.getElementById('downloadLink').href = `/download_report/${caseId}`;
+                            } else if (statusData.status === 'error') {
+                                statusMessage.textContent = 'Error en el análisis: ' + statusData.error;
+                                statusMessage.className = 'status error';
+                            } else {
+                                setTimeout(() => checkStatus(caseId), 30000);
+                            }
+                        } catch (error) {
+                            statusMessage.textContent = 'Error verificando estado: ' + error.message;
+                            statusMessage.className = 'status error';
+                        }
+                    };
+                    
+                    checkStatus(data.case_id);
+                    
+                } else {
+                    const error = await response.json();
+                    statusMessage.textContent = 'Error: ' + error.error;
+                    statusMessage.className = 'status error';
+                }
+                
+            } catch (error) {
+                statusMessage.textContent = 'Error de conexión: ' + error.message;
+                statusMessage.className = 'status error';
+                errorDiv.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
